@@ -1,122 +1,117 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import "./App.css";
+import { useState, type FormEvent } from "react";
+
+type Todo = {
+  id: number;
+  text: string;
+  completed: boolean;
+};
+
+const initialTodos: Todo[] = [
+  { id: 1, text: "todo 1", completed: false },
+  { id: 2, text: "todo 2", completed: false },
+  { id: 3, text: "todo 3", completed: false },
+  { id: 4, text: "todo 4", completed: false },
+  { id: 5, text: "todo 5", completed: false },
+  { id: 6, text: "todo 6", completed: false },
+];
+
+const filters = ["All", "Active", "Completed"] as const;
+type Filter = (typeof filters)[number];
 
 function App() {
-  const [count, setCount] = useState(0)
+  const [todos, setTodos] = useState(initialTodos);
+  const [draft, setDraft] = useState("");
+  const [filter, setFilter] = useState<Filter>("All");
+  const itemsLeft = todos.filter((todo) => !todo.completed).length;
+  const visibleTodos = todos.filter((todo) => {
+    if (filter === "Active") return !todo.completed;
+    if (filter === "Completed") return todo.completed;
+    return true;
+  });
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    const text = draft.trim();
+    if (!text) return;
+
+    setTodos((currentTodos) => {
+      const lastTodo = currentTodos[currentTodos.length - 1];
+      const id = (lastTodo?.id ?? 0) + 1;
+
+      return [...currentTodos, { id, text, completed: false }];
+    });
+    setDraft("");
+  }
+
+  function toggleTodo(id: number) {
+    setTodos((currentTodos) =>
+      currentTodos.map((todo) =>
+        todo.id === id ? { ...todo, completed: !todo.completed } : todo,
+      ),
+    );
+  }
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
+    <main className="min-h-screen bg-slate-100">
+      <div className="flex min-h-[200px] justify-center bg-purple-300 px-4 pt-8">
+        <div className="w-full max-w-sm">
+          <h2 className="text-4xl font-bold tracking-[8px] text-white">TODO</h2>
         </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
+      </div>
+      <div className="relative -mt-24 flex flex-col items-center px-4 pb-8">
+        <form onSubmit={handleSubmit} className="mb-4 w-full max-w-sm">
+          <input
+            type="text"
+            aria-label="New todo"
+            placeholder="Create a new todo..."
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            className="w-full rounded-lg bg-white px-4 py-2"
+          />
+        </form>
+        <div className="w-full max-w-sm overflow-hidden rounded-lg bg-white shadow-md">
+          <ul className="divide-y divide-gray-200">
+            {visibleTodos.map((todo) => (
+              <li key={todo.id} className="bg-white">
+                <label className="flex cursor-pointer items-center gap-3 px-4 py-2">
+                  <input
+                    type="checkbox"
+                    checked={todo.completed}
+                    onChange={() => toggleTodo(todo.id)}
+                    className="size-4 shrink-0 accent-purple-600"
+                  />
+                  <span className={todo.completed ? "text-slate-500 line-through" : ""}>
+                    {todo.text}
+                  </span>
+                </label>
+              </li>
+            ))}
           </ul>
+          {visibleTodos.length === 0 && (
+            <p className="px-4 py-3 text-sm text-slate-600">No tasks in this view.</p>
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-200 px-4 py-3 text-sm text-slate-600">
+            <p>{itemsLeft} {itemsLeft === 1 ? "item" : "items"} left</p>
+            <div role="group" aria-label="Filter todos" className="flex flex-wrap gap-1">
+              {filters.map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  aria-pressed={filter === option}
+                  onClick={() => setFilter(option)}
+                  className="cursor-pointer rounded px-2 py-1 hover:bg-slate-100 aria-pressed:bg-purple-100 aria-pressed:text-purple-900"
+                >
+                  {option}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+      </div>
+    </main>
+  );
 }
 
-export default App
+export default App;
