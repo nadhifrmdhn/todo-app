@@ -1,146 +1,50 @@
 import "./App.css";
-import { useRef, useState, type FormEvent } from "react";
+import { memo, useMemo, useState, type FormEvent } from "react";
 import {
-  TodoContext,
-  filters,
-  useTodos,
-  type Filter,
-  type Todo,
-  type TodoMap,
-} from "./context/todoContext";
-
-const initialTodos: TodoMap = {
-  1: { id: 1, text: "todo 1", isCompleted: false, createdAt: 0 },
-  2: { id: 2, text: "todo 2", isCompleted: true, createdAt: 0 },
-  3: { id: 3, text: "todo 3", isCompleted: true, createdAt: 0 },
-  4: { id: 4, text: "todo 4", isCompleted: false, createdAt: 0 },
-  5: { id: 5, text: "todo 5", isCompleted: false, createdAt: 0 },
-};
+  AppProvider,
+  useAppContext,
+  useTodoActions,
+  useTodoItem,
+} from "./context/app.context";
+import { filters, type Filter } from "./context/app.types";
 
 function App() {
-  const [todos, setTodos] = useState<TodoMap>(initialTodos);
-  const [filter, setFilter] = useState<Filter>("All");
-  const [search, setSearch] = useState("");
-  const [newestFirst, setNewestFirst] = useState(false);
-  const nextId = useRef(6);
-
-  const todoList = Object.values(todos);
-  const query = search.trim().toLowerCase();
-  const itemsLeft = todoList.filter((todo) => !todo.isCompleted).length;
-
-  const visibleTodos = todoList
-    .filter((todo) => {
-      if (!todo.text.toLowerCase().includes(query)) return false;
-      if (filter === "Pending") return !todo.isCompleted;
-      if (filter === "Completed") return todo.isCompleted;
-      return true;
-    })
-    .sort((first, second) => {
-      const oldestFirst =
-        first.createdAt - second.createdAt || first.id - second.id;
-      return newestFirst ? -oldestFirst : oldestFirst;
-    });
-
-  function addTodo(rawText: string) {
-    const text = rawText.trim();
-    if (!text) return;
-
-    const id = nextId.current++;
-    const createdAt = Date.now();
-
-    setTodos((currentTodos) => ({
-      ...currentTodos,
-      [id]: { id, text, isCompleted: false, createdAt },
-    }));
-  }
-
-  function updateTodo(id: number, getChanges: (todo: Todo) => Partial<Todo>) {
-    setTodos((currentTodos) => {
-      const existingTodo = currentTodos[id];
-      if (!existingTodo) return currentTodos;
-
-      return {
-        ...currentTodos,
-        [id]: { ...existingTodo, ...getChanges(existingTodo) },
-      };
-    });
-  }
-
-  function toggleTodo(id: number) {
-    updateTodo(id, (todo) => ({ isCompleted: !todo.isCompleted }));
-  }
-
-  function editTodo(id: number, rawText: string) {
-    const text = rawText.trim();
-    if (!text) return;
-
-    updateTodo(id, () => ({ text }));
-  }
-
-  function toggleSortOrder() {
-    setNewestFirst((current) => !current);
-  }
-
   return (
-    <TodoContext.Provider
-      value={{
-        visibleTodos,
-        itemsLeft,
-        filter,
-        setFilter,
-        search,
-        setSearch,
-        newestFirst,
-        toggleSortOrder,
-        addTodo,
-        toggleTodo,
-        editTodo,
-      }}
-    >
+    <AppProvider>
       <TodoView />
-    </TodoContext.Provider>
+    </AppProvider>
   );
 }
 
 function TodoView() {
-  const {
-    visibleTodos,
-    itemsLeft,
-    filter,
-    setFilter,
-    search,
-    setSearch,
-    newestFirst,
-    toggleSortOrder,
-    addTodo,
-    toggleTodo,
-    editTodo,
-  } = useTodos();
+  const { todos } = useAppContext();
+  const [filter, setFilter] = useState<Filter>("All");
+  const [search, setSearch] = useState("");
+  const [newestFirst, setNewestFirst] = useState(false);
 
-  const [draft, setDraft] = useState("");
-  const [editing, setEditing] = useState<{ id: number; draft: string } | null>(
-    null,
-  );
-  const query = search.trim();
+  const query = search.trim().toLowerCase();
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!draft.trim()) return;
+  const itemsLeft = useMemo(() => {
+    return Object.values(todos).filter((todo) => !todo.isDone).length;
+  }, [todos]);
 
-    addTodo(draft);
-    setDraft("");
-  }
+  const visibleTodoIds = useMemo(() => {
+    return Object.entries(todos)
+      .filter(([, todo]) => {
+        if (!todo.content.toLowerCase().includes(query)) return false;
+        if (filter === "Pending") return !todo.isDone;
+        if (filter === "Completed") return todo.isDone;
+        return true;
+      })
+      .sort(([, first], [, second]) => {
+        const diff = first.createdAt - second.createdAt;
+        return newestFirst ? -diff : diff;
+      })
+      .map(([id]) => id);
+  }, [todos, query, filter, newestFirst]);
 
-  function startEditing(todo: Todo) {
-    setEditing({ id: todo.id, draft: todo.text });
-  }
-
-  function saveEdit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!editing || !editing.draft.trim()) return;
-
-    editTodo(editing.id, editing.draft);
-    setEditing(null);
+  function toggleSortOrder() {
+    setNewestFirst((current) => !current);
   }
 
   return (
@@ -160,76 +64,13 @@ function TodoView() {
           className="mb-3 w-full max-w-sm rounded-lg bg-white px-4 py-2 text-sm"
         />
         <div className="w-full max-w-sm overflow-hidden rounded-lg bg-white shadow-md">
-          <form
-            onSubmit={handleSubmit}
-            className="w-full max-w-sm border-b border-gray-200 px-6 py-1"
-          >
-            <input
-              type="text"
-              aria-label="New todo"
-              placeholder="Create a new todo..."
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              className="w-full rounded-lg bg-white px-4 py-2"
-            />
-          </form>
+          <NewTodoForm />
           <ul className="divide-y divide-gray-200">
-            {visibleTodos.map((todo) => (
-              <li
-                key={todo.id}
-                className="flex items-center gap-3 bg-white px-4 py-2"
-              >
-                <input
-                  type="checkbox"
-                  aria-label={todo.text}
-                  checked={todo.isCompleted}
-                  onChange={() => toggleTodo(todo.id)}
-                  className="size-4 shrink-0 cursor-pointer accent-purple-600"
-                />
-                {editing?.id === todo.id ? (
-                  <form
-                    onSubmit={saveEdit}
-                    className="flex min-w-0 flex-1 flex-wrap items-center gap-2"
-                  >
-                    <input
-                      aria-label="Edit task title"
-                      autoFocus
-                      value={editing.draft}
-                      onChange={(event) =>
-                        setEditing({ id: todo.id, draft: event.target.value })
-                      }
-                      onKeyDown={(event) => {
-                        if (event.key === "Escape") setEditing(null);
-                      }}
-                      className="min-w-24 flex-1 rounded border border-slate-300 px-2 py-1"
-                    />
-                    <button
-                      type="submit"
-                      disabled={!editing.draft.trim()}
-                      className="cursor-pointer rounded bg-purple-700 px-2 py-1 text-sm text-white disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      Save
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setEditing(null)}
-                      className="cursor-pointer rounded px-2 py-1 text-sm text-slate-600 hover:bg-slate-100"
-                    >
-                      Cancel
-                    </button>
-                  </form>
-                ) : (
-                  <span
-                    onDoubleClick={() => startEditing(todo)}
-                    className={`min-w-0 flex-1 cursor-text wrap-anywhere ${todo.isCompleted ? "text-slate-500 line-through" : ""}`}
-                  >
-                    {todo.text}
-                  </span>
-                )}
-              </li>
+            {visibleTodoIds.map((id) => (
+              <TodoItem key={id} id={id} />
             ))}
           </ul>
-          {visibleTodos.length === 0 && (
+          {visibleTodoIds.length === 0 && (
             <p className="px-4 py-3 text-sm text-slate-600">
               {query ? "No tasks match your search." : "No tasks in this view."}
             </p>
@@ -269,5 +110,102 @@ function TodoView() {
     </main>
   );
 }
+
+function NewTodoForm() {
+  const { add } = useTodoActions();
+  const [draft, setDraft] = useState("");
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const content = draft.trim();
+    if (!content) return;
+
+    add(content);
+    setDraft("");
+  }
+
+  return (
+    <form
+      onSubmit={handleSubmit}
+      className="w-full max-w-sm border-b border-gray-200 px-6 py-1"
+    >
+      <input
+        type="text"
+        aria-label="New todo"
+        placeholder="Create a new todo..."
+        value={draft}
+        onChange={(event) => setDraft(event.target.value)}
+        className="w-full rounded-lg bg-white px-4 py-2"
+      />
+    </form>
+  );
+}
+
+const TodoItem = memo(function TodoItem({ id }: { id: string }) {
+  const todo = useTodoItem(id);
+  const { toggle, update } = useTodoActions();
+  const [editDraft, setEditDraft] = useState<string | null>(null);
+
+  if (!todo) return null;
+
+  function saveEdit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const content = editDraft?.trim();
+    if (!content) return;
+
+    update(id, { content });
+    setEditDraft(null);
+  }
+
+  return (
+    <li className="flex items-center gap-3 bg-white px-4 py-2">
+      <input
+        type="checkbox"
+        aria-label={todo.content}
+        checked={todo.isDone}
+        onChange={() => toggle(id)}
+        className="size-4 shrink-0 cursor-pointer accent-purple-600"
+      />
+      {editDraft !== null ? (
+        <form
+          onSubmit={saveEdit}
+          className="flex min-w-0 flex-1 flex-wrap items-center gap-2"
+        >
+          <input
+            aria-label="Edit task title"
+            autoFocus
+            value={editDraft}
+            onChange={(event) => setEditDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") setEditDraft(null);
+            }}
+            className="min-w-24 flex-1 rounded border border-slate-300 px-2 py-1"
+          />
+          <button
+            type="submit"
+            disabled={!editDraft.trim()}
+            className="cursor-pointer rounded bg-purple-700 px-2 py-1 text-sm text-white disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Save
+          </button>
+          <button
+            type="button"
+            onClick={() => setEditDraft(null)}
+            className="cursor-pointer rounded px-2 py-1 text-sm text-slate-600 hover:bg-slate-100"
+          >
+            Cancel
+          </button>
+        </form>
+      ) : (
+        <span
+          onDoubleClick={() => setEditDraft(todo.content)}
+          className={`min-w-0 flex-1 cursor-text wrap-anywhere ${todo.isDone ? "text-slate-500 line-through" : ""}`}
+        >
+          {todo.content}
+        </span>
+      )}
+    </li>
+  );
+});
 
 export default App;
