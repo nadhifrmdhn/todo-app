@@ -7,12 +7,42 @@ import {
   useTodoItem,
 } from "./context/app.context";
 import { filters, type Filter } from "./context/app.types";
+import { Navigate, Route, Routes } from "react-router";
+import { useAuthStore } from "./store/auth.store";
+import { SignInPage } from "./pages/SignInPage";
+import { Navbar } from "./components/Navbar";
+
+function ProtectedRoute({ children }: { children: React.ReactNode }) {
+  const email = useAuthStore((state) => state.email);
+
+  if (!email) {
+    return <Navigate to="/signin" replace />;
+  }
+
+  return children;
+}
 
 function App() {
+  const email = useAuthStore((state) => state.email);
+
   return (
-    <AppProvider>
-      <TodoView />
-    </AppProvider>
+    <Routes>
+      <Route
+        path="/signin"
+        element={email ? <Navigate to="/" replace /> : <SignInPage />}
+      />
+      <Route
+        path="/"
+        element={
+          <ProtectedRoute>
+            <AppProvider>
+              <Navbar />
+              <TodoView />
+            </AppProvider>
+          </ProtectedRoute>
+        }
+      />
+    </Routes>
   );
 }
 
